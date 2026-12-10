@@ -7,6 +7,26 @@ const REINTENTOS = 3;
 const ESPERA_OK_MS = 3000;
 const decoder = new TextDecoder('utf-8');
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+const ESPERA_REINTENTO_MS = 300;
+
+/** Error ya redactado en español, listo para mostrar al usuario. */
+function errorAmigable(texto) {
+  const e = new Error(texto);
+  e.amigable = true;
+  return e;
+}
+
+/** Traduce cualquier error técnico a un mensaje en español sin jerga. */
+export function aEspanol(err) {
+  if (err?.amigable) return err.message;
+  const m = String(err?.message ?? err ?? '');
+  if (/GATT|NetworkError|disconnect|not connected|out of range/i.test(m)) {
+    return 'Falló la comunicación Bluetooth con el dispositivo.';
+  }
+  if (/cancel|NotFound|chooser/i.test(m)) return 'No se eligió ningún dispositivo.';
+  return 'Ocurrió un problema inesperado con el Bluetooth.';
+}
+
 const aTexto = (dv) => decoder.decode(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
 
 /** {ok:true} si se puede usar Web Bluetooth; si no, {ok:false, motivo} en español. */
@@ -27,10 +47,11 @@ export function diagnosticarSoporte() {
 }
 
 /**
- * Callbacks: onEstado(texto), onEvento(texto), onConexion(estado), onLog(texto).
+ * Callbacks: onEstado(texto), onEvento(texto), onConexion(estado), onLog(texto),
+ * onAviso(texto) (opcional: mensajes de progreso en español, p. ej. "Reintentando…").
  * estado de conexión: 'desconectado' | 'conectando' | 'conectado'.
  */
-export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {} }) {
+export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {}, onAviso = () => {} }) {
   let dispositivo = null;
   let carEstado = null;
   let carOrden = null;
@@ -40,9 +61,23 @@ export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {} 
   let sesion = 0;          // invalida lecturas/esperas de conexiones anteriores
 
   // --- Cola de operaciones GATT: BLE no admite dos operaciones a la vez. ---
+  // Lecturas de ESTADO, escrituras en ORDEN y startNotifications pasan por aquí.
+  // Si una operación falla y la conexión sigue viva, se reintenta una vez a los 300 ms
+  // (sin soltar el turno, así nada se superpone). Si se perdió la conexión, el error sube.
   let colaGatt = Promise.resolve();
+  const conectado = () => !!dispositivo?.gatt?.connected;
   function enGatt(fn) {
-    const r = colaGatt.then(fn);
+    const r = colaGatt.then(async () => {
+      try {
+        return await fn();
+      } catch (err) {
+        if (!conectado()) throw err;
+        onLog('Falló una operación Bluetooth; reintentando en un momento…');
+        await pausa(ESPERA_REINTENTO_MS);
+        if (!conectado()) throw err;
+        return fn();
+      }
+    });
     colaGatt = r.catch(() => {});
     return r;
   }
@@ -51,7 +86,10 @@ export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {} 
   let leyendo = false;
   let relecturaPendiente = false;
   async function leerEstadoCompleto(valorNotificado) {
+    // Fusión: si ya hay una lectura en curso o encolada, solo se pide UNA relectura más
+    // (por si el estado cambió después de que empezara la actual).
     if (leyendo) { relecturaPendiente = true; return; }
+    if (!carEstado) return;
     leyendo = true;
     const mia = sesion;
     try {
@@ -62,7 +100,7 @@ export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {} 
           texto = aTexto(await enGatt(() => carEstado.readValue()));
         } catch (err) {
           if (mia !== sesion) return;
-          onLog(`readValue(ESTADO) falló: ${err.message}; uso la notificación`);
+          onLog('No se pudo leer el estado completo; uso el último aviso recibido.');
           texto = valorNotificado;
         }
         if (mia !== sesion) return;
@@ -104,7 +142,6 @@ export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {} 
     onConexion('conectando');
     carEstado?.removeEventListener('characteristicvaluechanged', alNotificarEstado);
     carEvento?.removeEventListener('characteristicvaluechanged', alNotificarEvento);
-    colaGatt = Promise.resolve();
 
     const servidor = await dispositivo.gatt.connect();
     const servicio = await servidor.getPrimaryService(UUID_SERVICIO);
@@ -126,7 +163,7 @@ export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {} 
       await abrir();
       return true;
     } catch (err) {
-      onLog(`No se pudo conectar: ${err.message}`);
+      onLog(`No se pudo conectar. ${aEspanol(err)}`);
       try { dispositivo?.gatt?.disconnect(); } catch { /* ya cerrado */ }
       return false;
     } finally {
@@ -139,45 +176,86 @@ export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {} 
       onLog(`Reintento automático ${i}/${REINTENTOS}…`);
       await pausa(1000 * i);
       if (manual) break;
-      if (await intentarAbrir()) return;
+      if (await intentarAbrir()) return true;
     }
     onConexion('desconectado');
+    return false;
+  }
+
+  /** Reconexión automática en curso (promesa de true/false), o null. */
+  let reconexion = null;
+
+  /** Vuelve a conectar para reintentar una orden. true si quedó conectado. */
+  async function recuperarConexion() {
+    if (manual) return false;
+    if (reconexion) return reconexion;
+    for (let i = 0; ocupado && i < 100; i++) await pausa(100); // intento manual en curso
+    if (conectado() && carOrden) return true;
+    onConexion('conectando');
+    const ok = await intentarAbrir();
+    if (!ok) onConexion('desconectado');
+    return ok;
   }
 
   function alDesconectar() {
     if (ocupado) return; // la falla la maneja el intento en curso
     sesion++;
-    cancelarEspera('Dispositivo desconectado');
+    cancelarEspera('Se perdió la conexión con el dispositivo antes de recibir su confirmación.');
     onLog('Dispositivo desconectado');
     onConexion('desconectado');
     if (!manual) {
       onConexion('conectando');
-      reintentar();
+      reconexion = reintentar().finally(() => { reconexion = null; });
     }
   }
 
   // --- Órdenes: una a la vez, esperando OK:/ERR: del EVENTO (máx. 3 s). ---
+  // Una sola escritura (con su reintento de 300 ms dentro de la cola GATT).
+  async function escribirOrden(texto) {
+    if (!carOrden || !conectado()) {
+      const e = errorAmigable('No hay conexión con el dispositivo.');
+      e.sinConexion = true;
+      throw e;
+    }
+    const respuesta = new Promise((resolver, rechazar) => {
+      const timer = setTimeout(() => {
+        enEspera = null;
+        rechazar(errorAmigable(`Sin respuesta del dispositivo en ${ESPERA_OK_MS / 1000} s.`));
+      }, ESPERA_OK_MS);
+      enEspera = { resolver, rechazar, timer };
+    });
+    respuesta.catch(() => {}); // evita aviso si falla la escritura antes
+    try {
+      onLog(`ORDEN → ${texto}`);
+      await enGatt(() => carOrden.writeValueWithResponse(new TextEncoder().encode(texto)));
+    } catch (err) {
+      cancelarEspera('No se pudo enviar la orden.');
+      const e = errorAmigable('No se pudo enviar la orden. Inténtalo de nuevo.');
+      e.falloEscritura = true;
+      e.causa = err;
+      throw e;
+    }
+    return respuesta;
+  }
+
+  async function enviarConRecuperacion(texto) {
+    try {
+      return await escribirOrden(texto);
+    } catch (err) {
+      const perdida = err.sinConexion || (err.falloEscritura && !conectado());
+      if (!perdida || manual) throw err;
+      onAviso('Se perdió la conexión al enviar la orden. Reintentando…');
+      onLog('Se perdió la conexión al enviar la orden. Reintentando…');
+      if (!(await recuperarConexion())) {
+        throw errorAmigable('No se pudo enviar la orden porque se perdió la conexión. Revisa que el dispositivo esté encendido y cerca, y toca Reconectar.');
+      }
+      return escribirOrden(texto); // un solo reintento tras reconectar
+    }
+  }
+
   let colaOrdenes = Promise.resolve();
   function enviarOrden(texto) {
-    const r = colaOrdenes.then(async () => {
-      if (!carOrden || !dispositivo?.gatt?.connected) throw new Error('No hay conexión con el dispositivo');
-      const respuesta = new Promise((resolver, rechazar) => {
-        const timer = setTimeout(() => {
-          enEspera = null;
-          rechazar(new Error(`Sin respuesta del dispositivo en ${ESPERA_OK_MS / 1000} s`));
-        }, ESPERA_OK_MS);
-        enEspera = { resolver, rechazar, timer };
-      });
-      respuesta.catch(() => {}); // evita aviso si falla la escritura antes
-      try {
-        onLog(`ORDEN → ${texto}`);
-        await enGatt(() => carOrden.writeValueWithResponse(new TextEncoder().encode(texto)));
-      } catch (err) {
-        cancelarEspera(err.message);
-        throw err;
-      }
-      return respuesta;
-    });
+    const r = colaOrdenes.then(() => enviarConRecuperacion(texto));
     colaOrdenes = r.catch(() => {});
     return r;
   }
@@ -199,7 +277,7 @@ export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {} 
           dispositivo.addEventListener('gattserverdisconnected', alDesconectar);
         }
       } catch (err) {
-        onLog(`Selección cancelada o fallida: ${err.message}`);
+        onLog(`Selección cancelada o fallida. ${aEspanol(err)}`);
         onConexion('desconectado');
         return;
       }
@@ -216,7 +294,7 @@ export function crearCliente({ onEstado, onEvento, onConexion, onLog = () => {} 
 
     desconectar() {
       manual = true;
-      cancelarEspera('Desconexión solicitada');
+      cancelarEspera('Desconexión solicitada.');
       dispositivo?.gatt?.disconnect();
       onConexion('desconectado');
     },
