@@ -18,16 +18,18 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const MAX_EVENTOS = 100;
-const VERSION = 'v11';
+const VERSION = 'v12';
 const MAX_ORDENES = 10;
 
 const CONEXION = {
-  conectado: { icono: '🟢', texto: 'Conectado a la lámpara' },
-  conectando: { icono: '🟡', texto: 'Conectando con la lámpara…' },
-  desconectado: { icono: '🔴', texto: 'Sin conexión con la lámpara' },
+  conectado: { icono: '🟢', texto: 'Conectada', ayuda: 'Todo listo: la lámpara está conectada.' },
+  conectando: { icono: '🟡', texto: 'Conectando…', ayuda: 'Conectando con la lámpara. Espere unos segundos…' },
+  desconectado: { icono: '🔴', texto: 'Sin conexión', ayuda: 'No hay conexión con la lámpara. Acerque el celular y toque Conectar.' },
 };
+const MODO_TEXTO = { ON: 'Siempre encendida', OFF: 'Siempre apagada', AUTO: 'Automático (según la oscuridad)' };
 
 let conexion = 'desconectado';
+let errorConexion = null;  // último fallo al conectar, en lenguaje simple
 let estado = null;        // último ESTADO parseado
 let ultimoDato = null;    // ts (ms) del último ESTADO recibido
 let historial = hist.cargar();
@@ -66,7 +68,13 @@ function renderConexion() {
   $('conexion').className = `conexion ${conexion}`;
   $('conexion-icono').textContent = c.icono;
   $('conexion-texto').textContent = c.texto;
-  $('btn-conectar').textContent = conexion === 'conectado' ? 'Desconectar' : 'Conectar';
+  const bc = $('btn-conectar');
+  bc.textContent = conexion === 'conectado' ? 'Desconectar' : conexion === 'conectando' ? 'Conectando…' : 'Conectar';
+  bc.dataset.estado = conexion;
+  bc.className = conexion === 'conectado' ? 'secundario' : 'primario grande';
+  $('conexion-tarjeta').dataset.estado = conexion;
+  $('conexion-tarjeta').classList.toggle('con-error', conexion === 'desconectado' && errorConexion !== null);
+  $('conexion-ayuda').textContent = conexion === 'desconectado' && errorConexion ? errorConexion : c.ayuda;
   $('btn-conectar').disabled = conexion === 'conectando' || (!demo && !soporte.ok);
   $('btn-reconectar').hidden = !(conexion === 'desconectado' && cliente.hayDispositivo());
   $('ayuda-botones').hidden = conexion === 'conectado';
@@ -100,6 +108,13 @@ function renderTarjeta() {
 
 function renderLuz() {
   $('luz-frase').textContent = fraseLuz(estado, conexion === 'conectado');
+  const led = estado?.led ?? null;
+  $('luz-tarjeta').dataset.luz = led === null ? 'desconocida' : led ? 'encendida' : 'apagada';
+  $('luz-icono').textContent = led === null ? '❔' : led ? '💡' : '🌑';
+  $('luz-modo').textContent = `Modo: ${MODO_TEXTO[estado?.modo] ?? '—'}`;
+  const h = estado?.horaSincronizada == null ? '—' : estado.horaSincronizada ? estado.hora : 'sin ajustar';
+  $('luz-hora').textContent = `Hora de la lámpara: ${h}`;
+  $('aj-hora').textContent = `Hora de la lámpara: ${h}`;
 }
 
 function renderObsoleto() {
@@ -152,7 +167,7 @@ function renderModo() {
   for (const b of document.querySelectorAll('.modo')) {
     const activo = estado !== null && estado.modo === b.dataset.modo;
     b.setAttribute('aria-pressed', String(activo));
-    b.querySelector('.marca').textContent = activo ? '✔ Elegido' : '';
+    b.querySelector('.marca').textContent = activo ? '✔' : '';
   }
 }
 
@@ -169,7 +184,7 @@ function renderHorarioTexto() {
   let t = on
     ? `La luz se mantiene apagada entre las ${ini} y las ${fin}, aunque esté oscuro (solo en modo automático).`
     : 'El apagado programado está desactivado: la luz solo depende del sensor.';
-  if (on && estado?.horaSincronizada === false) t += ' Atención: la lámpara no tiene la hora puesta, así que el horario no funciona. Toque «Poner la lámpara en hora» en Datos técnicos.';
+  if (on && estado?.horaSincronizada === false) t += ' Atención: la lámpara no tiene la hora puesta, así que el horario no funciona. Toque «Sincronizar hora» en Ajustes.';
   $('hor-texto').textContent = t;
 }
 
@@ -239,6 +254,7 @@ function crearCallbacks(origen) {
       if (!activo()) return;
       const antes = conexion;
       conexion = nuevo;
+      if (nuevo !== 'desconectado') errorConexion = null;
       if (nuevo === 'conectado') {
         ultimaConexion = Date.now();
         hist.guardarUltimaConexion(ultimaConexion);
@@ -251,8 +267,9 @@ function crearCallbacks(origen) {
         saludarAlConectar = false;
       }
       if (nuevo === 'desconectado') {
-        if (!desconexionPedida && antes === 'conectando') avisar(false, MSG_SIN_LAMPARA);
-        else if (!desconexionPedida && antes === 'conectado') avisar(false, MSG_CONEXION_PERDIDA);
+        if (!desconexionPedida && antes === 'conectando') { errorConexion = MSG_SIN_LAMPARA; avisar(false, MSG_SIN_LAMPARA); }
+        else if (!desconexionPedida && antes === 'conectado') { errorConexion = MSG_CONEXION_PERDIDA; avisar(false, MSG_CONEXION_PERDIDA); }
+        if (errorConexion) renderConexion();
         desconexionPedida = false;
         saludarAlConectar = false;
       }
@@ -322,6 +339,30 @@ async function enviar(orden, { auto = false } = {}) {
   return ok;
 }
 
+// --- Pestañas (roles ARIA, flechas del teclado) ---
+const PESTANAS = [...document.querySelectorAll('.pestana')];
+function irAPestana(nombrePanel, { enfocar = false } = {}) {
+  for (const t of PESTANAS) {
+    const activa = t.dataset.panel === nombrePanel;
+    t.setAttribute('aria-selected', String(activa));
+    t.tabIndex = activa ? 0 : -1;
+    $(`panel-${t.dataset.panel}`).hidden = !activa;
+    if (activa && enfocar) t.focus();
+  }
+  try { history.replaceState(null, '', `#${nombrePanel}`); } catch { /* sin historial: no importa */ }
+  window.scrollTo(0, 0);
+}
+PESTANAS.forEach((t, i) => {
+  t.addEventListener('click', () => irAPestana(t.dataset.panel));
+  t.addEventListener('keydown', (e) => {
+    const paso = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (paso) { e.preventDefault(); irAPestana(PESTANAS[(i + paso + PESTANAS.length) % PESTANAS.length].dataset.panel, { enfocar: true }); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); irAPestana(PESTANAS[e.key === 'Home' ? 0 : PESTANAS.length - 1].dataset.panel, { enfocar: true }); }
+  });
+});
+const inicial = location.hash.slice(1);
+if (PESTANAS.some((t) => t.dataset.panel === inicial)) irAPestana(inicial);
+
 $('btn-conectar').addEventListener('click', () => {
   if (conexion === 'conectado') { desconexionPedida = true; cliente.desconectar(); }
   else { saludarAlConectar = true; cliente.conectar(); }
@@ -380,12 +421,15 @@ function cambiarDemo(activar) {
   estado = null;
   ultimoDato = null;
   conexion = 'desconectado';
+  errorConexion = null;
   espSucio = false;
   horSucio = false;
   $('estado-crudo').textContent = '(sin datos)';
   renderTarjeta();
   renderTodo();
 }
+// El modo demo solo se ofrece con ?demo=1 en la dirección.
+if (new URLSearchParams(location.search).get('demo') === '1') $('aj-demo').hidden = false;
 $('demo-sw').addEventListener('change', (e) => cambiarDemo(e.target.checked));
 $('demo-sensor').addEventListener('click', () => {
   simulador?.simularSensor();

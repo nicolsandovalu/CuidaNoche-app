@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",
-    "serve": "node serve.js"
+    "serve": "node serve.js",
+    "medir": "node tools/medir-desborde.mjs"
   }
 }

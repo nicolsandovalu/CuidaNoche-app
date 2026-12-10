@@ -14,3 +14,5 @@ Thumbs.db
 .DS_Store
 "@ | Set-Content -Encoding utf8 .gitignore
 docs\DEMO.mddocs/DEMO.md
+capturas/
+.perfil-medicion/

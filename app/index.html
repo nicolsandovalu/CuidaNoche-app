@@ -2,8 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1020">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1226">
+  <meta name="color-scheme" content="dark light">
   <title>CuidaNoche</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icono-192.png" type="image/png">
@@ -15,65 +16,126 @@
     <div id="franja-demo" class="franja-demo" hidden>🧪 MODO DEMO · lámpara simulada</div>
     <header class="barra">
       <h1>CuidaNoche</h1>
+      <div id="conexion" class="conexion desconectado" role="status" aria-live="polite">
+        <span id="conexion-icono" class="conexion-icono" aria-hidden="true">🔴</span>
+        <span id="conexion-texto">Sin conexión</span>
+      </div>
     </header>
     <div id="escucha-banner" class="escucha-banner" role="status" aria-live="polite" hidden>
       <span class="punto" aria-hidden="true"></span>
-      <span id="escucha-texto">Escuchando</span>
+      <span id="escucha-texto" class="escucha-texto">Escuchando</span>
       <button id="escucha-parar" type="button" class="secundario">Dejar de escuchar</button>
     </div>
   </div>
+
   <p id="aviso" class="aviso" role="status" aria-live="polite" hidden></p>
 
   <main>
     <p id="soporte" class="aviso-soporte" role="alert" hidden></p>
 
-    <!-- 1. Estado de conexión -->
-    <section class="bloque conexion-bloque" aria-label="Conexión con la lámpara">
-      <div id="conexion" class="conexion desconectado" role="status" aria-live="polite">
-        <span id="conexion-icono" aria-hidden="true">🔴</span>
-        <span id="conexion-texto">Sin conexión con la lámpara</span>
+    <!-- ===== INICIO ===== -->
+    <section id="panel-inicio" class="panel-pestana" role="tabpanel" aria-labelledby="tab-inicio" tabindex="-1">
+      <h2 class="solo-lectores">Inicio</h2>
+
+      <div class="tarjeta conexion-tarjeta" id="conexion-tarjeta">
+        <p id="conexion-ayuda" class="conexion-ayuda">Toque Conectar para empezar.</p>
+        <div class="acciones">
+          <button id="btn-conectar" type="button" class="primario grande">Conectar</button>
+          <button id="btn-reconectar" type="button" class="secundario" hidden>Reconectar</button>
+        </div>
+        <p id="ultima-conexion" class="suave">Última conexión: nunca</p>
       </div>
-      <p id="ultima-conexion" class="suave">Última conexión: nunca</p>
-      <div class="acciones">
-        <button id="btn-conectar" type="button" class="primario">Conectar</button>
-        <button id="btn-reconectar" type="button" class="secundario" hidden>Reconectar</button>
+
+      <div class="tarjeta luz-tarjeta" id="luz-tarjeta" data-luz="desconocida">
+        <div id="luz-icono" class="luz-icono" aria-hidden="true">❔</div>
+        <div class="luz-texto" role="status" aria-live="polite">
+          <p id="luz-frase" class="luz-frase">Todavía no sé cómo está la luz. Toque Conectar.</p>
+          <p id="luz-modo" class="luz-detalle">Modo: —</p>
+          <p id="luz-hora" class="luz-detalle">Hora de la lámpara: —</p>
+        </div>
+        <p id="obsoleto" class="obsoleto" hidden></p>
+      </div>
+
+      <div class="zona-hablar">
+        <button id="btn-mic" type="button" class="mic" aria-pressed="false">
+          <span class="mic-ico" aria-hidden="true">🎤</span>
+          <span id="mic-texto">HABLAR</span>
+        </button>
+        <div class="voz-lineas">
+          <p id="voz-entendido" class="voz-linea" hidden></p>
+          <p id="voz-respuesta" class="voz-linea resp" role="status" aria-live="polite" hidden></p>
+          <p id="voz-error" class="error" role="alert" hidden></p>
+        </div>
+        <p id="voz-pista" class="suave centrado">Toque HABLAR y diga, por ejemplo: «Enciende la luz».</p>
+      </div>
+
+      <div class="tarjeta">
+        <h3 id="titulo-modos" class="titulo-tarjeta">Controlar la luz</h3>
+        <div class="segmentos" role="group" aria-labelledby="titulo-modos">
+          <button type="button" class="modo ctl" data-modo="ON" aria-pressed="false"><span class="ico" aria-hidden="true">💡</span><span class="etq">Encender</span><small class="marca" aria-hidden="true"></small></button>
+          <button type="button" class="modo ctl" data-modo="OFF" aria-pressed="false"><span class="ico" aria-hidden="true">🌑</span><span class="etq">Apagar</span><small class="marca" aria-hidden="true"></small></button>
+          <button type="button" class="modo ctl" data-modo="AUTO" aria-pressed="false"><span class="ico" aria-hidden="true">🌙</span><span class="etq">Automático</span><small class="marca" aria-hidden="true"></small></button>
+        </div>
+        <p class="suave">Automático: la luz se enciende sola cuando oscurece.</p>
+        <p id="ayuda-botones" class="suave">Para usar estos botones, primero toque Conectar.</p>
       </div>
     </section>
 
-    <!-- 2. HABLAR -->
-    <section class="bloque" aria-label="Hablar con el asistente">
-      <button id="btn-mic" type="button" class="mic" aria-pressed="false">
-        <span class="mic-ico" aria-hidden="true">🎤</span>
-        <span id="mic-texto">HABLAR</span>
-      </button>
-      <p id="voz-entendido" class="voz-linea" role="status" aria-live="polite" hidden></p>
-      <p id="voz-respuesta" class="voz-linea resp" role="status" aria-live="polite" hidden></p>
-      <p id="voz-error" class="error" role="alert" hidden></p>
-      <p id="voz-pista" class="suave">Toque HABLAR y diga, por ejemplo: «Enciende la luz».</p>
-    </section>
+    <!-- ===== HORARIO ===== -->
+    <section id="panel-horario" class="panel-pestana" role="tabpanel" aria-labelledby="tab-horario" tabindex="-1" hidden>
+      <h2 class="titulo-seccion">Horario</h2>
 
-    <!-- 3. Estado de la luz -->
-    <section class="bloque luz-estado" aria-label="Estado de la luz">
-      <p id="luz-frase" class="luz-frase" role="status" aria-live="polite">Todavía no sé cómo está la luz. Toque Conectar.</p>
-      <p id="obsoleto" class="obsoleto" hidden></p>
-    </section>
-
-    <!-- 4. Botones principales -->
-    <section class="bloque" aria-label="Controlar la luz">
-      <div class="modos" role="group" aria-label="Controlar la luz">
-        <button type="button" class="modo ctl" data-modo="ON" aria-pressed="false"><span class="ico" aria-hidden="true">💡</span><span>ENCENDER</span><small class="marca"></small></button>
-        <button type="button" class="modo ctl" data-modo="OFF" aria-pressed="false"><span class="ico" aria-hidden="true">🌑</span><span>APAGAR</span><small class="marca"></small></button>
-        <button type="button" class="modo ctl" data-modo="AUTO" aria-pressed="false"><span class="ico" aria-hidden="true">🌙</span><span>AUTOMÁTICO</span><small class="marca"></small></button>
+      <div class="tarjeta">
+        <h3 class="titulo-tarjeta">Apagado programado</h3>
+        <p class="suave primera">Sirve para que la luz no se encienda durante las horas en que usted duerme, aunque esté oscuro.</p>
+        <label class="interruptor" for="hor-on">
+          <input id="hor-on" type="checkbox" role="switch" class="ctl">
+          <span class="pista" aria-hidden="true"></span>
+          <span>Mantener la luz apagada en un horario</span>
+        </label>
+        <div class="horas">
+          <label for="hor-ini"><span>Desde las</span><input id="hor-ini" type="time" value="23:00" class="ctl"></label>
+          <label for="hor-fin"><span>Hasta las</span><input id="hor-fin" type="time" value="06:00" class="ctl"></label>
+        </div>
+        <p id="hor-texto" class="suave"></p>
+        <p id="hor-error" class="error" role="alert" hidden></p>
+        <button id="hor-guardar" type="button" class="primario ctl">Guardar horario</button>
       </div>
-      <p id="ayuda-botones" class="suave">Para usar estos botones, primero toque Conectar.</p>
+
+      <div class="tarjeta">
+        <h3 class="titulo-tarjeta">Tiempo de espera</h3>
+        <p class="suave primera">Cuántos segundos debe notarse el cambio de luz antes de que la lámpara reaccione. Un número más alto evita que se encienda por una sombra pasajera. Ahora: <strong id="esp-actual">—</strong></p>
+        <div class="paso">
+          <button id="esp-menos" type="button" class="ctl" aria-label="Disminuir los segundos de espera">−</button>
+          <output id="esp-valor" for="esp-menos esp-mas" aria-live="polite">2 segundos</output>
+          <button id="esp-mas" type="button" class="ctl" aria-label="Aumentar los segundos de espera">+</button>
+        </div>
+        <button id="esp-guardar" type="button" class="primario ctl">Guardar espera</button>
+      </div>
     </section>
 
-    <!-- 5. Todo lo demás, plegado -->
-    <details class="panel ajustes" id="ajustes">
-      <summary>Ajustes</summary>
+    <!-- ===== HISTORIAL ===== -->
+    <section id="panel-historial" class="panel-pestana" role="tabpanel" aria-labelledby="tab-historial" tabindex="-1" hidden>
+      <h2 class="titulo-seccion">Historial</h2>
 
-      <details class="ajuste" id="aj-asistente">
-        <summary>Asistente y voz</summary>
+      <div class="tarjeta">
+        <h3 class="titulo-tarjeta">Últimas órdenes</h3>
+        <ul id="ordenes" class="lista ordenes"><li class="vacio">Todavía no se ha enviado ninguna orden</li></ul>
+      </div>
+
+      <div class="tarjeta">
+        <h3 class="titulo-tarjeta">Cambios de luz</h3>
+        <ul id="historial" class="lista historial"><li class="vacio">Sin cambios registrados</li></ul>
+        <button id="btn-borrar" type="button" class="secundario">Borrar historial</button>
+      </div>
+    </section>
+
+    <!-- ===== AJUSTES ===== -->
+    <section id="panel-ajustes" class="panel-pestana" role="tabpanel" aria-labelledby="tab-ajustes" tabindex="-1" hidden>
+      <h2 class="titulo-seccion">Ajustes</h2>
+
+      <div class="tarjeta">
+        <h3 class="titulo-tarjeta">Asistente</h3>
         <label for="asistente-nombre" class="etiqueta">Nombre del asistente</label>
         <input id="asistente-nombre" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" value="Luna">
         <p class="suave">Puede decir este nombre antes de la orden, por ejemplo: «<span class="nombre-ej">Luna</span>, apaga la luz». Al tocar HABLAR el nombre es opcional.</p>
@@ -92,56 +154,30 @@
           <span class="pista" aria-hidden="true"></span>
           <span>Saludar al conectar</span>
         </label>
+      </div>
 
+      <div class="tarjeta">
+        <h3 class="titulo-tarjeta">Voz de respuesta</h3>
         <label for="voz-select" class="etiqueta">Voz con la que hablo</label>
         <select id="voz-select"></select>
-        <button id="btn-probar-voz" type="button" class="secundario">🔊 Probar la voz</button>
+        <button id="btn-probar-voz" type="button" class="secundario">🔊 Probar voz</button>
         <p id="voz-usada" class="suave"></p>
+      </div>
 
-        <h3>Qué puede decirme</h3>
-        <ul id="voz-ayuda" class="ayuda-voz"></ul>
-      </details>
+      <div class="tarjeta">
+        <h3 class="titulo-tarjeta">Qué puede decirme</h3>
+        <ul id="voz-ayuda" class="lista ayuda-voz"></ul>
+      </div>
 
-      <details class="ajuste" id="aj-espera">
-        <summary>Tiempo de espera del sensor</summary>
-        <p class="suave" style="margin-top:0">Segundos que el cambio de luz debe mantenerse antes de reaccionar. Ahora: <strong id="esp-actual">—</strong></p>
-        <div class="paso">
-          <button id="esp-menos" type="button" class="ctl" aria-label="Disminuir los segundos de espera">−</button>
-          <output id="esp-valor" for="esp-menos esp-mas" aria-live="polite">2 segundos</output>
-          <button id="esp-mas" type="button" class="ctl" aria-label="Aumentar los segundos de espera">+</button>
-        </div>
-        <button id="esp-guardar" type="button" class="primario ctl">Guardar espera</button>
-      </details>
+      <div class="tarjeta">
+        <h3 class="titulo-tarjeta">Hora del dispositivo</h3>
+        <p id="aj-hora" class="suave primera">Hora de la lámpara: —</p>
+        <p class="suave">La lámpara necesita la hora correcta para el apagado programado. Se envía sola al conectar; use este botón si cambió la hora del celular.</p>
+        <button id="btn-hora" type="button" class="secundario ctl">🕒 Sincronizar hora</button>
+      </div>
 
-      <details class="ajuste" id="aj-horario">
-        <summary>Apagado programado</summary>
-        <label class="interruptor" for="hor-on">
-          <input id="hor-on" type="checkbox" role="switch" class="ctl">
-          <span class="pista" aria-hidden="true"></span>
-          <span>Mantener la luz apagada en un horario</span>
-        </label>
-        <div class="horas">
-          <label for="hor-ini">Hora de inicio<input id="hor-ini" type="time" value="23:00" class="ctl"></label>
-          <label for="hor-fin">Hora de término<input id="hor-fin" type="time" value="06:00" class="ctl"></label>
-        </div>
-        <p id="hor-texto" class="suave"></p>
-        <p id="hor-error" class="error" role="alert" hidden></p>
-        <button id="hor-guardar" type="button" class="primario ctl">Guardar horario</button>
-      </details>
-
-      <details class="ajuste" id="aj-historial">
-        <summary>Historial de la luz</summary>
-        <ul id="historial" class="historial"><li class="vacio">Sin cambios registrados</li></ul>
-        <button id="btn-borrar" type="button" class="secundario">Borrar historial</button>
-      </details>
-
-      <details class="ajuste" id="aj-ordenes">
-        <summary>Últimas órdenes enviadas</summary>
-        <ul id="ordenes" class="ordenes"><li class="vacio">Todavía no se ha enviado ninguna orden</li></ul>
-      </details>
-
-      <details class="ajuste" id="aj-demo">
-        <summary>Modo demo (sin lámpara)</summary>
+      <div class="tarjeta" id="aj-demo" hidden>
+        <h3 class="titulo-tarjeta">Modo demo (sin lámpara)</h3>
         <label class="interruptor" for="demo-sw">
           <input id="demo-sw" type="checkbox" role="switch">
           <span class="pista" aria-hidden="true"></span>
@@ -150,16 +186,16 @@
         <div id="panel-demo" class="demo-controles" hidden>
           <button id="demo-sensor" type="button" class="secundario">🙈 Simular sensor tapado</button>
           <div class="horas">
-            <label for="demo-hora">Hora simulada<input id="demo-hora" type="time" step="1" value="22:59:50"></label>
+            <label for="demo-hora"><span>Hora simulada</span><input id="demo-hora" type="time" step="1" value="22:59:50"></label>
           </div>
           <button id="demo-fijar" type="button" class="secundario ctl">Fijar hora simulada</button>
           <p class="suave">Consejo: con el apagado programado de 23:00 a 06:00 activo y el sensor tapado, fije 22:59:50 y vea cómo la luz se apaga a las 23:00.</p>
         </div>
-      </details>
+      </div>
 
-      <details class="ajuste" id="depuracion">
-        <summary>Datos técnicos</summary>
-        <section id="tarjeta" class="tarjeta" aria-label="Datos de la lámpara">
+      <div class="tarjeta" id="depuracion">
+        <h3 class="titulo-tarjeta">Datos técnicos</h3>
+        <section id="tarjeta" class="datos" aria-label="Datos de la lámpara">
           <p id="sin-datos" class="vacio-estado">Sin datos todavía. Toque Conectar.</p>
           <dl id="estado-campos" class="campos" hidden>
             <div class="campo grande"><dt>Luz</dt><dd id="c-luz"></dd></div>
@@ -170,19 +206,23 @@
             <div class="campo"><dt>Apagado programado</dt><dd id="c-franja"></dd></div>
             <div class="campo"><dt>Espera</dt><dd id="c-espera"></dd></div>
           </dl>
-          <button id="btn-hora" type="button" class="secundario ctl">🕒 Poner la lámpara en hora</button>
         </section>
-
-        <h3>Último dato recibido</h3>
+        <h4>Último dato recibido</h4>
         <pre id="estado-crudo" class="crudo">(sin datos)</pre>
-
-        <h3>Eventos <small>(los más recientes arriba)</small></h3>
+        <h4>Eventos <small>(los más recientes arriba)</small></h4>
         <ul id="eventos" class="eventos"><li class="vacio">(sin eventos)</li></ul>
-      </details>
-    </details>
+      </div>
+
+      <p class="pie">CuidaNoche · versión <span id="version"></span></p>
+    </section>
   </main>
 
-  <footer class="pie">CuidaNoche · versión <span id="version"></span></footer>
+  <nav class="pestanas" role="tablist" aria-label="Secciones de la aplicación">
+    <button id="tab-inicio" type="button" class="pestana" role="tab" aria-selected="true" aria-controls="panel-inicio" data-panel="inicio"><span class="pestana-ico" aria-hidden="true">🏠</span><span>Inicio</span></button>
+    <button id="tab-horario" type="button" class="pestana" role="tab" aria-selected="false" aria-controls="panel-horario" data-panel="horario" tabindex="-1"><span class="pestana-ico" aria-hidden="true">⏰</span><span>Horario</span></button>
+    <button id="tab-historial" type="button" class="pestana" role="tab" aria-selected="false" aria-controls="panel-historial" data-panel="historial" tabindex="-1"><span class="pestana-ico" aria-hidden="true">📋</span><span>Historial</span></button>
+    <button id="tab-ajustes" type="button" class="pestana" role="tab" aria-selected="false" aria-controls="panel-ajustes" data-panel="ajustes" tabindex="-1"><span class="pestana-ico" aria-hidden="true">⚙️</span><span>Ajustes</span></button>
+  </nav>
 
   <script type="module" src="./app.js"></script>
 </body>
