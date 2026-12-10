@@ -11,7 +11,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const MAX_EVENTOS = 100;
-const VERSION = 'v8.1';
+const VERSION = 'v9';
 const MAX_ORDENES = 10;
 
 const CONEXION = {
@@ -475,5 +475,5 @@ $('btn-mic').addEventListener('click', () => {
 })();
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('sw.js').catch((e) => registrar('LOG', `Service worker: ${e.message}`));
+  navigator.serviceWorker.register('./sw.js').catch((e) => registrar('LOG', `Service worker: ${e.message}`));
 }
