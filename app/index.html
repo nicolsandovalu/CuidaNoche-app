@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>CuidaNoche</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icono-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icono-192.png">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header class="barra">
+    <h1>CuidaNoche</h1>
+    <div id="conexion" class="conexion desconectado" role="status" aria-live="polite">
+      <span id="conexion-icono" aria-hidden="true">🔴</span>
+      <span id="conexion-texto">Desconectado</span>
+    </div>
+  </header>
+
+  <main>
+    <p id="soporte" class="aviso-soporte" role="alert" hidden></p>
+
+    <div class="acciones">
+      <button id="btn-conectar" type="button" class="primario">Conectar</button>
+      <button id="btn-reconectar" type="button" class="secundario" hidden>Reconectar</button>
+    </div>
+
+    <section id="tarjeta" class="tarjeta sin-datos" aria-label="Estado">
+      <p id="obsoleto" class="obsoleto" hidden></p>
+      <p id="sin-datos" class="vacio-estado">Sin datos todavía. Pulsa Conectar.</p>
+      <dl id="estado-campos" class="campos" hidden>
+        <div class="campo grande"><dt>Luz</dt><dd id="c-luz"></dd></div>
+        <div class="campo grande"><dt>Ambiente</dt><dd id="c-ambiente"></dd></div>
+        <div class="campo"><dt>Sensor (crudo)</dt><dd id="c-sensor"></dd></div>
+        <div class="campo"><dt>Modo</dt><dd id="c-modo"></dd></div>
+        <div class="campo"><dt>Hora del dispositivo</dt><dd id="c-hora"></dd></div>
+        <div class="campo"><dt>Franja horaria</dt><dd id="c-franja"></dd></div>
+        <div class="campo"><dt>Espera</dt><dd id="c-espera"></dd></div>
+      </dl>
+      <p id="ultima-conexion" class="suave">Última conexión: nunca</p>
+    </section>
+
+    <section class="panel" aria-label="Historial">
+      <h2>Historial</h2>
+      <ul id="historial" class="historial"><li class="vacio">Sin cambios registrados</li></ul>
+      <button id="btn-borrar" type="button" class="secundario">Borrar historial</button>
+    </section>
+
+    <details class="panel" id="depuracion">
+      <summary>Depuración</summary>
+
+      <h3>Último ESTADO</h3>
+      <pre id="estado-crudo" class="crudo">(sin datos)</pre>
+
+      <h3>Eventos <small>(más recientes arriba)</small></h3>
+      <ul id="eventos" class="eventos"><li class="vacio">(sin eventos)</li></ul>
+    </details>
+  </main>
+
+  <footer class="pie">CuidaNoche · <span id="version"></span></footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

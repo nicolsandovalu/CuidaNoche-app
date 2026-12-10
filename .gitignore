@@ -1,0 +1,15 @@
+@"
+node_modules/
+app_respaldo/
+build/
+*.bin
+*.elf
+*.log
+.env
+.env.*
+.claude/settings.local.json
+*.mp4
+*.mov
+Thumbs.db
+.DS_Store
+"@ | Set-Content -Encoding utf8 .gitignore

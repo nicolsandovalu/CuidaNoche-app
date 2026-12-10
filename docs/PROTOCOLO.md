@@ -64,6 +64,12 @@ Una orden por escritura. Mayúsculas obligatorias en la clave.
 
 Ejemplos: `MODO=AUTO`, `HORA=20:31:05`, `HORARIO=ON;23:00;06:00`, `HORARIO=OFF`, `ESPERA=2`.
 
+**Detalle de `HORA` y `HORARIO`:**
+
+- `HORA=HH:MM:SS`: formato estricto de 2 dígitos por campo. Formato distinto → `ERR:FORMATO`; HH fuera de 0–23, MM o SS fuera de 0–59 → `ERR:RANGO`. Éxito → `OK:HORA=HH:MM:SS`. La hora **no se guarda**: se pierde al reiniciar.
+- `HORARIO=OFF` desactiva la franja. `HORARIO=ON;HH:MM;HH:MM` la define. Formato incorrecto (incluye `HORARIO=ON` sin horas) → `ERR:FORMATO`; hora o minuto fuera de rango, o inicio igual a fin → `ERR:RANGO`. Éxito → `OK:HORARIO=<valor recibido>`. La franja **sí se guarda** (Preferences) y se carga al arrancar.
+- Franja: inicio **inclusivo**, fin **exclusivo** (con `23:00;06:00`, las 23:00:00 están dentro y las 06:00:00 ya están fuera). Solo aplica en `MODO=AUTO` y con la hora sincronizada.
+
 ### 4.3 EVENTO (`7d1c0004-…`)
 
 NOTIFY de texto corto, sin estado persistente (para avisos puntuales):
