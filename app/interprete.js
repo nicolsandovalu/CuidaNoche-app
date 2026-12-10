@@ -11,6 +11,8 @@ export const INTENCIONES = Object.freeze({
   ESTADO: 'ESTADO',
   AYUDA: 'AYUDA',
   SALUDO: 'SALUDO',
+  LLAMADO: 'LLAMADO',       // solo dijo el nombre: "Luna"
+  SIN_NOMBRE: 'SIN_NOMBRE', // modo "escucha por nombre": la frase no empezó con el nombre → se ignora en silencio
   // Sin orden: no se entendió o no es seguro ejecutar.
   NEGACION: 'NEGACION',
   AMBIGUO: 'AMBIGUO',
@@ -25,25 +27,66 @@ export const ORDENES = Object.freeze({
   MODO_AUTO: 'MODO=AUTO',
 });
 
-/** Texto que se dice cuando el dispositivo confirma (OK). */
-export const CONFIRMACIONES = Object.freeze({
-  LUZ_ON: 'Listo, luz encendida.',
-  LUZ_OFF: 'Listo, luz apagada.',
-  MODO_AUTO: 'Listo, modo automático.',
+/**
+ * Respuestas amables, 2-3 variantes por situación. Tono cálido y simple, tratando de "usted".
+ * `{nombre}` se reemplaza por el nombre del asistente. Las confirmaciones SOLO se dicen
+ * después del OK del dispositivo.
+ */
+export const RESPUESTAS = Object.freeze({
+  LUZ_ON: ['Listo, ya encendí la luz.', 'Con gusto, la luz ya está encendida.', 'Hecho, la luz quedó encendida.'],
+  LUZ_OFF: ['Listo, ya apagué la luz.', 'Con gusto, la luz ya está apagada.', 'Hecho, la luz quedó apagada.'],
+  MODO_AUTO: ['Listo, la luz queda en automático.', 'Con gusto, ahora la luz se enciende sola cuando oscurece.',
+    'Hecho, puse la luz en modo automático.'],
+  NO_ENTENDI: ['Perdón, no le entendí. ¿Puede repetirlo?', 'Disculpe, no alcancé a entender. ¿Me lo repite, por favor?',
+    'No le entendí bien. ¿Puede decirlo otra vez?'],
+  REPETIR: ['No estoy segura de haber entendido bien. ¿Puede repetirlo?', 'Prefiero no equivocarme. ¿Me lo repite, por favor?'],
+  NEGACION: ['No hice nada, porque no me quedó claro. ¿Qué necesita? Dígame, por ejemplo: enciende la luz.',
+    'Por si acaso, no hice ningún cambio. Dígame la orden sin decir "no".'],
+  AMBIGUO: ['Me pidió dos cosas distintas, así que no hice nada. ¿Me dice una sola, por favor?',
+    'No quise equivocarme y no cambié nada. Pídame una sola cosa a la vez.'],
+  SIN_CONEXION: ['No encuentro la lámpara. Acerque el celular y toque Conectar.',
+    'No tengo conexión con la lámpara. Acerque el celular y toque Conectar.'],
+  FALLO: ['Perdón, no pude hacerlo. Intente de nuevo en un momento.', 'Disculpe, la lámpara no respondió. ¿Probamos otra vez?'],
+  AYUDA: ['Puede decirme: enciende la luz, apaga la luz, o modo automático. También puede preguntar si la luz está encendida.',
+    'Dígame, por ejemplo: enciende la luz, apaga la luz o modo automático.'],
+  SALUDO: ['Hola, soy {nombre}. Dígame qué necesita.', 'Hola, aquí estoy. ¿Prendo o apago la luz?'],
+  LLAMADO: ['Dígame, ¿qué necesita?', 'Aquí estoy. ¿En qué le ayudo?'],
+  SALUDO_CONEXION: ['Hola, soy {nombre}. Dígame qué necesita.', 'Hola, soy {nombre}. Ya estoy lista para ayudarle.'],
+  VACIO: ['No escuché nada. ¿Puede repetirlo?', 'No alcancé a escucharle. ¿Me lo repite?'],
+  PRUEBA_VOZ: ['Hola, soy {nombre}. Así sueno cuando le hablo.'],
 });
 
-export const RESPUESTA_FALLO = 'No pude hacerlo.';
+/** Confirmaciones (primera variante de cada una; para pruebas y compatibilidad). */
+export const CONFIRMACIONES = Object.freeze({
+  LUZ_ON: RESPUESTAS.LUZ_ON[0],
+  LUZ_OFF: RESPUESTAS.LUZ_OFF[0],
+  MODO_AUTO: RESPUESTAS.MODO_AUTO[0],
+});
+
+export const RESPUESTA_FALLO = RESPUESTAS.FALLO[0];
+
+export const NOMBRE_POR_DEFECTO = 'Luna';
+
+/**
+ * Elige una variante al azar de RESPUESTAS[clave] y pone el nombre. `azar` es inyectable (0 ≤ x < 1).
+ * Evita repetir `anterior` cuando hay más de una variante.
+ */
+export function respuestaDe(clave, { nombre = NOMBRE_POR_DEFECTO, azar = Math.random, anterior = null } = {}) {
+  const lista = RESPUESTAS[clave] ?? RESPUESTAS.NO_ENTENDI;
+  let opciones = lista;
+  if (anterior && lista.length > 1) opciones = lista.filter((t) => t.replace('{nombre}', nombre) !== anterior);
+  const i = Math.min(opciones.length - 1, Math.floor(azar() * opciones.length));
+  return opciones[i].replaceAll('{nombre}', nombre);
+}
 
 /** Ejemplos para mostrar en pantalla ("Qué puedo decir"). */
 export const AYUDA_COMANDOS = Object.freeze([
-  { frase: '“Prende la luz”', efecto: 'Luz encendida (modo ON)' },
-  { frase: '“Apaga la luz”', efecto: 'Luz apagada (modo OFF)' },
-  { frase: '“Modo automático”', efecto: 'La luz vuelve a depender del sensor' },
-  { frase: '“¿Está prendida la luz?”', efecto: 'Te dice el estado actual' },
-  { frase: '“¿Qué puedo decir?”', efecto: 'Muestra esta ayuda' },
+  { frase: '“Enciende la luz”', efecto: 'La luz queda encendida' },
+  { frase: '“Apaga la luz”', efecto: 'La luz queda apagada' },
+  { frase: '“Modo automático”', efecto: 'La luz se enciende sola cuando oscurece' },
+  { frase: '“¿Está encendida la luz?”', efecto: 'Le cuento cómo está la luz' },
+  { frase: '“¿Qué puedo decir?”', efecto: 'Le recuerdo estas órdenes' },
 ]);
-
-const TEXTO_AYUDA = 'Puedes decir: prende la luz, apaga la luz, modo automático, o pregunta si está prendida.';
 
 /** Minúsculas, sin tildes ni signos, espacios simples. "¿Está PRENDIDA?" → "esta prendida". */
 export function normalizar(texto) {
@@ -96,39 +139,104 @@ function esSaludo(tokens, texto) {
 /** Respuesta hablada con el estado del dispositivo. `estado` = {led, modo} (como parsearEstado) o null. */
 export function respuestaEstado(estado) {
   if (!estado || estado.led === null || estado.led === undefined) {
-    return 'Todavía no tengo datos de la luz. Revisa la conexión.';
+    return 'Todavía no tengo datos de la luz. Revise que la lámpara esté conectada.';
   }
   const luz = estado.led ? 'La luz está encendida' : 'La luz está apagada';
-  const modos = { AUTO: ', en modo automático', ON: ', en modo encendido fijo', OFF: ', en modo apagado fijo' };
+  const modos = { AUTO: ', en modo automático', ON: ', fija en encendido', OFF: ', fija en apagado' };
   return `${luz}${modos[estado.modo] ?? ''}.`;
 }
 
-const sin = (intencion, respuesta) => ({ intencion, orden: null, respuesta });
+// --- Nombre del asistente ---
+const MULETILLAS = new Set(['oye', 'hey', 'ey', 'ok', 'okay', 'hola', 'buenas', 'buenos', 'dias', 'tardes', 'noches',
+  'disculpa', 'perdon', 'por', 'favor']);
+const MAX_MULETILLAS = 3;
+
+/** Nombre limpio para guardar: sin signos raros, máx. 20 caracteres; vacío → "Luna". */
+export function limpiarNombre(texto) {
+  const n = String(texto ?? '').replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20).trim();
+  return n === '' ? NOMBRE_POR_DEFECTO : n;
+}
+
+/** Cómo puede transcribir el reconocimiento un nombre (tokens normalizados). fuertes: seguras; debiles: solo con orden válida. */
+function variantesNombre(nombre) {
+  const base = normalizar(limpiarNombre(nombre)).split(' ');
+  const fuertes = [base];
+  const ultimo = base[base.length - 1];
+  if (!ultimo.endsWith('s')) fuertes.push([...base.slice(0, -1), `${ultimo}s`]);
+  const debiles = [];
+  if (base.length === 1 && ultimo.length >= 4) debiles.push([ultimo.slice(1)]); // "luna" → "una"
+  return { fuertes, debiles };
+}
+
+const empiezaCon = (tokens, pref) => pref.every((t, i) => tokens[i] === t);
 
 /**
- * Interpreta una frase. `estado` (opcional) solo sirve para responder consultas de estado.
- * @returns {{intencion: string, orden: string|null, respuesta: string}}
+ * Si la frase empieza con el nombre ("Luna, prende la luz", "Oye Luna apaga"), lo quita.
+ * @returns {{dicho: boolean, debil: boolean, resto: string}}  resto = frase sin la muletilla ni el nombre
+ *  (normalizada). debil=true: coincidió solo con una variante dudosa (p. ej. "una").
  */
-export function interpretar(texto, estado = null) {
-  const norm = normalizar(texto);
-  if (norm === '') return sin('VACIO', 'No escuché nada. Intenta de nuevo.');
+export function quitarNombre(texto, nombre = NOMBRE_POR_DEFECTO) {
+  const tokens = normalizar(texto).split(' ').filter(Boolean);
+  const { fuertes, debiles } = variantesNombre(nombre);
+  let ini = 0;
+  while (ini < tokens.length && ini < MAX_MULETILLAS && MULETILLAS.has(tokens[ini])) ini++;
+  // Probar con 0..ini muletillas saltadas (el nombre puede ser también una palabra de MULETILLAS, rarísimo).
+  for (let k = ini; k >= 0; k--) {
+    const resto = tokens.slice(k);
+    for (const v of fuertes) if (empiezaCon(resto, v)) return { dicho: true, debil: false, resto: resto.slice(v.length).join(' ') };
+    for (const v of debiles) if (empiezaCon(resto, v)) return { dicho: true, debil: true, resto: resto.slice(v.length).join(' ') };
+  }
+  return { dicho: false, debil: false, resto: tokens.join(' ') };
+}
+
+const sin = (intencion, clave, opts, extra = {}) => ({
+  intencion, orden: null, respuesta: clave ? respuestaDe(clave, opts) : '', ...extra,
+});
+
+function interpretarNormalizado(norm, estado, opts) {
+  if (norm === '') return sin('VACIO', 'VACIO', opts);
   const tokens = norm.split(' ');
 
   const control = detectarControl(tokens);
   const hayNegacion = tokens.some((t) => NEGACIONES.has(t));
 
-  if (control.length > 0 && hayNegacion) {
-    return sin('NEGACION', 'No ejecuté nada porque dijiste "no". Repite la orden sin negación.');
-  }
-  if (control.length > 1) {
-    return sin('AMBIGUO', 'Dijiste cosas distintas a la vez, no ejecuté nada. Repite una sola orden.');
-  }
+  if (control.length > 0 && hayNegacion) return sin('NEGACION', 'NEGACION', opts);
+  if (control.length > 1) return sin('AMBIGUO', 'AMBIGUO', opts);
   if (control.length === 1) {
     const intencion = control[0];
-    return { intencion, orden: ORDENES[intencion], respuesta: CONFIRMACIONES[intencion] };
+    // `respuesta` es la CONFIRMACIÓN: quien llama solo debe decirla después del OK del dispositivo.
+    return { intencion, orden: ORDENES[intencion], respuesta: respuestaDe(intencion, opts) };
   }
-  if (esConsultaEstado(tokens)) return sin('ESTADO', respuestaEstado(estado));
-  if (esAyuda(tokens, norm)) return sin('AYUDA', TEXTO_AYUDA);
-  if (esSaludo(tokens, norm)) return sin('SALUDO', 'Hola, soy CuidaNoche. Dime si prendo o apago la luz.');
-  return sin('DESCONOCIDO', 'No entendí. Di por ejemplo: prende la luz.');
+  if (esConsultaEstado(tokens)) return sin('ESTADO', null, opts, { respuesta: respuestaEstado(estado) });
+  if (esAyuda(tokens, norm)) return sin('AYUDA', 'AYUDA', opts);
+  if (esSaludo(tokens, norm)) return sin('SALUDO', 'SALUDO', opts);
+  return sin('DESCONOCIDO', 'NO_ENTENDI', opts);
+}
+
+/**
+ * Interpreta una frase. `estado` (opcional) solo sirve para responder consultas de estado.
+ * opciones: { nombre, exigirNombre, azar }
+ *  - nombre: nombre del asistente (por defecto "Luna"); si la frase empieza con él, se quita.
+ *  - exigirNombre: modo "escucha por nombre": sin el nombre al inicio → intención SIN_NOMBRE (se ignora).
+ *  - azar: función 0..1 para elegir variantes de respuesta (inyectable en pruebas).
+ * @returns {{intencion: string, orden: string|null, respuesta: string, nombreDicho: boolean}}
+ */
+export function interpretar(texto, estado = null, { nombre = NOMBRE_POR_DEFECTO, exigirNombre = false, azar = Math.random, anterior = null } = {}) {
+  const opts = { nombre: limpiarNombre(nombre), azar, anterior };
+  const completo = normalizar(texto);
+  const q = quitarNombre(texto, opts.nombre);
+
+  if (!q.dicho) {
+    if (exigirNombre) return sin('SIN_NOMBRE', null, opts, { nombreDicho: false });
+    return { ...interpretarNormalizado(completo, estado, opts), nombreDicho: false };
+  }
+  if (q.debil) {
+    // "una" suena como "Luna" pero también es una palabra común: solo vale si lo que sigue es una orden válida.
+    const r = interpretarNormalizado(q.resto, estado, opts);
+    if (r.orden) return { ...r, nombreDicho: true };
+    if (exigirNombre) return sin('SIN_NOMBRE', null, opts, { nombreDicho: false });
+    return { ...interpretarNormalizado(completo, estado, opts), nombreDicho: false };
+  }
+  if (q.resto === '') return sin('LLAMADO', 'LLAMADO', opts, { nombreDicho: true });
+  return { ...interpretarNormalizado(q.resto, estado, opts), nombreDicho: true };
 }

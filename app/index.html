@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1020">
   <title>CuidaNoche</title>
   <link rel="manifest" href="./manifest.webmanifest">
@@ -12,136 +12,177 @@
 </head>
 <body>
   <div class="cabecera">
-    <div id="franja-demo" class="franja-demo" hidden>🧪 MODO DEMO · dispositivo simulado</div>
+    <div id="franja-demo" class="franja-demo" hidden>🧪 MODO DEMO · lámpara simulada</div>
     <header class="barra">
       <h1>CuidaNoche</h1>
-      <div id="conexion" class="conexion desconectado" role="status" aria-live="polite">
-        <span id="conexion-icono" aria-hidden="true">🔴</span>
-        <span id="conexion-texto">Desconectado</span>
-      </div>
     </header>
+    <div id="escucha-banner" class="escucha-banner" role="status" aria-live="polite" hidden>
+      <span class="punto" aria-hidden="true"></span>
+      <span id="escucha-texto">Escuchando</span>
+      <button id="escucha-parar" type="button" class="secundario">Dejar de escuchar</button>
+    </div>
   </div>
   <p id="aviso" class="aviso" role="status" aria-live="polite" hidden></p>
 
   <main>
     <p id="soporte" class="aviso-soporte" role="alert" hidden></p>
 
-    <div class="acciones">
-      <button id="btn-conectar" type="button" class="primario">Conectar</button>
-      <button id="btn-reconectar" type="button" class="secundario" hidden>Reconectar</button>
-    </div>
-
-    <label class="interruptor" for="demo-sw">
-      <input id="demo-sw" type="checkbox" role="switch">
-      <span class="pista" aria-hidden="true"></span>
-      <span>Modo demo (sin dispositivo)</span>
-    </label>
-
-    <section id="tarjeta" class="tarjeta sin-datos" aria-label="Estado">
-      <p id="obsoleto" class="obsoleto" hidden></p>
-      <p id="sin-datos" class="vacio-estado">Sin datos todavía. Pulsa Conectar.</p>
-      <dl id="estado-campos" class="campos" hidden>
-        <div class="campo grande"><dt>Luz</dt><dd id="c-luz"></dd></div>
-        <div class="campo grande"><dt>Ambiente</dt><dd id="c-ambiente"></dd></div>
-        <div class="campo"><dt>Sensor (crudo)</dt><dd id="c-sensor"></dd></div>
-        <div class="campo"><dt>Modo</dt><dd id="c-modo"></dd></div>
-        <div class="campo"><dt>Hora del dispositivo</dt><dd id="c-hora"></dd></div>
-        <div class="campo"><dt>Franja horaria</dt><dd id="c-franja"></dd></div>
-        <div class="campo"><dt>Espera</dt><dd id="c-espera"></dd></div>
-      </dl>
+    <!-- 1. Estado de conexión -->
+    <section class="bloque conexion-bloque" aria-label="Conexión con la lámpara">
+      <div id="conexion" class="conexion desconectado" role="status" aria-live="polite">
+        <span id="conexion-icono" aria-hidden="true">🔴</span>
+        <span id="conexion-texto">Sin conexión con la lámpara</span>
+      </div>
       <p id="ultima-conexion" class="suave">Última conexión: nunca</p>
-      <button id="btn-hora" type="button" class="secundario ctl">🕒 Sincronizar hora</button>
+      <div class="acciones">
+        <button id="btn-conectar" type="button" class="primario">Conectar</button>
+        <button id="btn-reconectar" type="button" class="secundario" hidden>Reconectar</button>
+      </div>
     </section>
 
-    <section class="panel voz" aria-label="Control por voz">
-      <h2>Voz</h2>
+    <!-- 2. HABLAR -->
+    <section class="bloque" aria-label="Hablar con el asistente">
       <button id="btn-mic" type="button" class="mic" aria-pressed="false">
         <span class="mic-ico" aria-hidden="true">🎤</span>
-        <span id="mic-texto">Hablar</span>
+        <span id="mic-texto">HABLAR</span>
       </button>
       <p id="voz-entendido" class="voz-linea" role="status" aria-live="polite" hidden></p>
       <p id="voz-respuesta" class="voz-linea resp" role="status" aria-live="polite" hidden></p>
       <p id="voz-error" class="error" role="alert" hidden></p>
-      <p class="suave">Pulsa el micrófono y di una sola orden. Los botones de abajo siguen funcionando siempre.</p>
-      <div class="voz-ajustes">
-        <label for="voz-select">Voz de respuesta</label>
+      <p id="voz-pista" class="suave">Toque HABLAR y diga, por ejemplo: «Enciende la luz».</p>
+    </section>
+
+    <!-- 3. Estado de la luz -->
+    <section class="bloque luz-estado" aria-label="Estado de la luz">
+      <p id="luz-frase" class="luz-frase" role="status" aria-live="polite">Todavía no sé cómo está la luz. Toque Conectar.</p>
+      <p id="obsoleto" class="obsoleto" hidden></p>
+    </section>
+
+    <!-- 4. Botones principales -->
+    <section class="bloque" aria-label="Controlar la luz">
+      <div class="modos" role="group" aria-label="Controlar la luz">
+        <button type="button" class="modo ctl" data-modo="ON" aria-pressed="false"><span class="ico" aria-hidden="true">💡</span><span>ENCENDER</span><small class="marca"></small></button>
+        <button type="button" class="modo ctl" data-modo="OFF" aria-pressed="false"><span class="ico" aria-hidden="true">🌑</span><span>APAGAR</span><small class="marca"></small></button>
+        <button type="button" class="modo ctl" data-modo="AUTO" aria-pressed="false"><span class="ico" aria-hidden="true">🌙</span><span>AUTOMÁTICO</span><small class="marca"></small></button>
+      </div>
+      <p id="ayuda-botones" class="suave">Para usar estos botones, primero toque Conectar.</p>
+    </section>
+
+    <!-- 5. Todo lo demás, plegado -->
+    <details class="panel ajustes" id="ajustes">
+      <summary>Ajustes</summary>
+
+      <details class="ajuste" id="aj-asistente">
+        <summary>Asistente y voz</summary>
+        <label for="asistente-nombre" class="etiqueta">Nombre del asistente</label>
+        <input id="asistente-nombre" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" value="Luna">
+        <p class="suave">Puede decir este nombre antes de la orden, por ejemplo: «<span class="nombre-ej">Luna</span>, apaga la luz». Al tocar HABLAR el nombre es opcional.</p>
+
+        <label class="interruptor" for="escucha-sw">
+          <input id="escucha-sw" type="checkbox" role="switch">
+          <span class="pista" aria-hidden="true"></span>
+          <span>Escuchar por nombre</span>
+        </label>
+        <p class="suave">Con esto activado me quedo escuchando y solo actúo si la frase empieza con «<span class="nombre-ej">Luna</span>».</p>
+        <p class="aviso-privacidad" id="escucha-aviso">Solo funciona con la app abierta; el audio lo procesa Google mientras esté activo.</p>
+        <p id="escucha-error" class="error" role="alert" hidden></p>
+
+        <label class="interruptor" for="saludo-sw">
+          <input id="saludo-sw" type="checkbox" role="switch">
+          <span class="pista" aria-hidden="true"></span>
+          <span>Saludar al conectar</span>
+        </label>
+
+        <label for="voz-select" class="etiqueta">Voz con la que hablo</label>
         <select id="voz-select"></select>
-        <button id="btn-probar-voz" type="button" class="secundario">🔊 Probar voz</button>
+        <button id="btn-probar-voz" type="button" class="secundario">🔊 Probar la voz</button>
         <p id="voz-usada" class="suave"></p>
-      </div>
-      <h3>Qué puedo decir</h3>
-      <ul id="voz-ayuda" class="ayuda-voz"></ul>
-    </section>
 
-    <section class="panel" aria-label="Modo de la luz">
-      <h2>Modo</h2>
-      <div class="modos" role="group" aria-label="Modo de la luz">
-        <button type="button" class="modo ctl" data-modo="AUTO" aria-pressed="false"><span class="ico" aria-hidden="true">🤖</span><span>AUTO</span><small class="marca"></small></button>
-        <button type="button" class="modo ctl" data-modo="ON" aria-pressed="false"><span class="ico" aria-hidden="true">💡</span><span>ON</span><small class="marca"></small></button>
-        <button type="button" class="modo ctl" data-modo="OFF" aria-pressed="false"><span class="ico" aria-hidden="true">🌑</span><span>OFF</span><small class="marca"></small></button>
-      </div>
-    </section>
+        <h3>Qué puede decirme</h3>
+        <ul id="voz-ayuda" class="ayuda-voz"></ul>
+      </details>
 
-    <section class="panel" aria-label="Espera">
-      <h2>Espera</h2>
-      <p class="suave" style="margin-top:0">Segundos que el cambio de luz debe mantenerse. Actual: <strong id="esp-actual">—</strong></p>
-      <div class="paso">
-        <button id="esp-menos" type="button" class="ctl" aria-label="Disminuir espera">−</button>
-        <output id="esp-valor" for="esp-menos esp-mas" aria-live="polite">2 s</output>
-        <button id="esp-mas" type="button" class="ctl" aria-label="Aumentar espera">+</button>
-      </div>
-      <button id="esp-guardar" type="button" class="primario ctl">Guardar espera</button>
-    </section>
+      <details class="ajuste" id="aj-espera">
+        <summary>Tiempo de espera del sensor</summary>
+        <p class="suave" style="margin-top:0">Segundos que el cambio de luz debe mantenerse antes de reaccionar. Ahora: <strong id="esp-actual">—</strong></p>
+        <div class="paso">
+          <button id="esp-menos" type="button" class="ctl" aria-label="Disminuir los segundos de espera">−</button>
+          <output id="esp-valor" for="esp-menos esp-mas" aria-live="polite">2 segundos</output>
+          <button id="esp-mas" type="button" class="ctl" aria-label="Aumentar los segundos de espera">+</button>
+        </div>
+        <button id="esp-guardar" type="button" class="primario ctl">Guardar espera</button>
+      </details>
 
-    <section class="panel" aria-label="Horario">
-      <h2>Apagado programado</h2>
-      <label class="interruptor" for="hor-on">
-        <input id="hor-on" type="checkbox" role="switch" class="ctl">
-        <span class="pista" aria-hidden="true"></span>
-        <span>Apagado programado</span>
-      </label>
-      <div class="horas">
-        <label for="hor-ini">Inicio<input id="hor-ini" type="time" value="23:00" class="ctl"></label>
-        <label for="hor-fin">Fin<input id="hor-fin" type="time" value="06:00" class="ctl"></label>
-      </div>
-      <p id="hor-texto" class="suave"></p>
-      <p id="hor-error" class="error" role="alert" hidden></p>
-      <button id="hor-guardar" type="button" class="primario ctl">Guardar horario</button>
-    </section>
+      <details class="ajuste" id="aj-horario">
+        <summary>Apagado programado</summary>
+        <label class="interruptor" for="hor-on">
+          <input id="hor-on" type="checkbox" role="switch" class="ctl">
+          <span class="pista" aria-hidden="true"></span>
+          <span>Mantener la luz apagada en un horario</span>
+        </label>
+        <div class="horas">
+          <label for="hor-ini">Hora de inicio<input id="hor-ini" type="time" value="23:00" class="ctl"></label>
+          <label for="hor-fin">Hora de término<input id="hor-fin" type="time" value="06:00" class="ctl"></label>
+        </div>
+        <p id="hor-texto" class="suave"></p>
+        <p id="hor-error" class="error" role="alert" hidden></p>
+        <button id="hor-guardar" type="button" class="primario ctl">Guardar horario</button>
+      </details>
 
-    <section class="panel" aria-label="Últimas órdenes">
-      <h2>Últimas órdenes</h2>
-      <ul id="ordenes" class="ordenes"><li class="vacio">Sin órdenes enviadas</li></ul>
-    </section>
+      <details class="ajuste" id="aj-historial">
+        <summary>Historial de la luz</summary>
+        <ul id="historial" class="historial"><li class="vacio">Sin cambios registrados</li></ul>
+        <button id="btn-borrar" type="button" class="secundario">Borrar historial</button>
+      </details>
 
-    <section id="panel-demo" class="panel demo" aria-label="Controles de demo" hidden>
-      <h2>🧪 Demo</h2>
-      <button id="demo-sensor" type="button" class="secundario">🙈 Simular sensor tapado</button>
-      <div class="horas">
-        <label for="demo-hora">Hora simulada<input id="demo-hora" type="time" step="1" value="22:59:50"></label>
-      </div>
-      <button id="demo-fijar" type="button" class="secundario ctl">Fijar hora simulada</button>
-      <p class="suave">Tip: con el horario 23:00–06:00 activo y el sensor tapado, fija 22:59:50 y mira cómo la luz se apaga a las 23:00.</p>
-    </section>
+      <details class="ajuste" id="aj-ordenes">
+        <summary>Últimas órdenes enviadas</summary>
+        <ul id="ordenes" class="ordenes"><li class="vacio">Todavía no se ha enviado ninguna orden</li></ul>
+      </details>
 
-    <section class="panel" aria-label="Historial">
-      <h2>Historial</h2>
-      <ul id="historial" class="historial"><li class="vacio">Sin cambios registrados</li></ul>
-      <button id="btn-borrar" type="button" class="secundario">Borrar historial</button>
-    </section>
+      <details class="ajuste" id="aj-demo">
+        <summary>Modo demo (sin lámpara)</summary>
+        <label class="interruptor" for="demo-sw">
+          <input id="demo-sw" type="checkbox" role="switch">
+          <span class="pista" aria-hidden="true"></span>
+          <span>Usar una lámpara simulada</span>
+        </label>
+        <div id="panel-demo" class="demo-controles" hidden>
+          <button id="demo-sensor" type="button" class="secundario">🙈 Simular sensor tapado</button>
+          <div class="horas">
+            <label for="demo-hora">Hora simulada<input id="demo-hora" type="time" step="1" value="22:59:50"></label>
+          </div>
+          <button id="demo-fijar" type="button" class="secundario ctl">Fijar hora simulada</button>
+          <p class="suave">Consejo: con el apagado programado de 23:00 a 06:00 activo y el sensor tapado, fije 22:59:50 y vea cómo la luz se apaga a las 23:00.</p>
+        </div>
+      </details>
 
-    <details class="panel" id="depuracion">
-      <summary>Depuración</summary>
+      <details class="ajuste" id="depuracion">
+        <summary>Datos técnicos</summary>
+        <section id="tarjeta" class="tarjeta" aria-label="Datos de la lámpara">
+          <p id="sin-datos" class="vacio-estado">Sin datos todavía. Toque Conectar.</p>
+          <dl id="estado-campos" class="campos" hidden>
+            <div class="campo grande"><dt>Luz</dt><dd id="c-luz"></dd></div>
+            <div class="campo grande"><dt>Ambiente</dt><dd id="c-ambiente"></dd></div>
+            <div class="campo"><dt>Lectura del sensor</dt><dd id="c-sensor"></dd></div>
+            <div class="campo"><dt>Modo</dt><dd id="c-modo"></dd></div>
+            <div class="campo"><dt>Hora de la lámpara</dt><dd id="c-hora"></dd></div>
+            <div class="campo"><dt>Apagado programado</dt><dd id="c-franja"></dd></div>
+            <div class="campo"><dt>Espera</dt><dd id="c-espera"></dd></div>
+          </dl>
+          <button id="btn-hora" type="button" class="secundario ctl">🕒 Poner la lámpara en hora</button>
+        </section>
 
-      <h3>Último ESTADO</h3>
-      <pre id="estado-crudo" class="crudo">(sin datos)</pre>
+        <h3>Último dato recibido</h3>
+        <pre id="estado-crudo" class="crudo">(sin datos)</pre>
 
-      <h3>Eventos <small>(más recientes arriba)</small></h3>
-      <ul id="eventos" class="eventos"><li class="vacio">(sin eventos)</li></ul>
+        <h3>Eventos <small>(los más recientes arriba)</small></h3>
+        <ul id="eventos" class="eventos"><li class="vacio">(sin eventos)</li></ul>
+      </details>
     </details>
   </main>
 
-  <footer class="pie">CuidaNoche · <span id="version"></span></footer>
+  <footer class="pie">CuidaNoche · versión <span id="version"></span></footer>
 
   <script type="module" src="./app.js"></script>
 </body>

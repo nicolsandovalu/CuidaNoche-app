@@ -5,20 +5,21 @@ export const IDIOMA = 'es-CL';
 export const CONFIANZA_MIN = 0.6;
 
 const MENSAJES_ERROR = {
-  'not-allowed': 'No tengo permiso para usar el micrófono. Permítelo en el candado de la barra de direcciones y vuelve a intentar.',
-  'service-not-allowed': 'El navegador bloqueó el reconocimiento de voz. Revisa los permisos del micrófono.',
-  'no-speech': 'No escuché nada. Pulsa el micrófono y habla de nuevo.',
-  'audio-capture': 'No encuentro un micrófono. Revisa que esté conectado.',
-  network: 'Sin internet: el reconocimiento de voz de Chrome necesita conexión.',
-  'language-not-supported': 'Este navegador no entiende español de Chile. Prueba con otro navegador.',
-  'insecure': 'La voz solo funciona en una página segura (https o localhost).',
-  'no-soportado': 'Este navegador no permite control por voz. Usa Chrome o Edge, o los botones.',
+  'not-allowed': 'No tengo permiso para usar el micrófono. Toque el candado de la barra de direcciones, permita el micrófono y vuelva a intentar.',
+  'service-not-allowed': 'El navegador no me deja escuchar. Revise el permiso del micrófono en el candado de la barra de direcciones.',
+  'no-speech': 'No escuché nada. Toque HABLAR y hable de nuevo.',
+  'audio-capture': 'No encuentro el micrófono del celular. Revise que ninguna otra aplicación lo esté usando.',
+  network: 'No hay internet. Para entender su voz necesito conexión; mientras tanto puede usar los botones.',
+  'language-not-supported': 'Este navegador no entiende español de Chile. Pruebe con Chrome o use los botones.',
+  'insecure': 'La voz solo funciona abriendo la aplicación desde su dirección segura (https). Mientras tanto puede usar los botones.',
+  'no-soportado': 'Este navegador no permite hablarme. Abra la aplicación con Chrome en Android o use los botones.',
+  'inestable': 'La escucha se cortó varias veces seguidas, así que la apagué. Puede volver a activarla o tocar HABLAR.',
 };
 
 /** Mensaje amigable para un código de error del reconocimiento. null = no mostrar nada (p. ej. cancelado). */
 export function mensajeErrorVoz(codigo) {
   if (codigo === 'aborted') return null;
-  return MENSAJES_ERROR[codigo] ?? `No pude usar la voz (${codigo ?? 'error desconocido'}).`;
+  return MENSAJES_ERROR[codigo] ?? 'No pude usar la voz en este momento. Intente de nuevo o use los botones.';
 }
 
 // --- Elección de voz (PURA: recibe la lista de voces, no toca el navegador) ---
@@ -166,13 +167,21 @@ export function crearVoz({ onEscuchando = () => {}, onTexto = () => {}, onError 
     try { globalThis.speechSynthesis?.cancel(); } catch { /* sin síntesis */ }
   }
 
-  /** Dice el texto en voz alta. Devuelve false si no hay síntesis (el texto igual se muestra en pantalla). */
-  function hablar(texto) {
+  /**
+   * Dice el texto en voz alta. Devuelve false si no hay síntesis (el texto igual se muestra en pantalla).
+   * `alTerminar` se llama una sola vez cuando termina de hablar (o enseguida si no puede hablar).
+   */
+  function hablar(texto, { alTerminar = () => {} } = {}) {
     const s = soporteVoz();
-    if (!s.sintesis || !texto) return false;
+    let avisado = false;
+    const fin = () => { if (!avisado) { avisado = true; alTerminar(); } };
+    if (!s.sintesis || !texto) { fin(); return false; }
     try {
       hablarCancelar();
       const u = new SpeechSynthesisUtterance(texto);
+      u.onend = fin;
+      u.onerror = fin;
+      setTimeout(fin, 2500 + texto.length * 110); // por si el navegador nunca avisa el final
       u.lang = IDIOMA;
       const { voz, pitch, rate } = vozActual();
       if (voz) { u.voice = voz; u.lang = voz.lang; }
@@ -181,6 +190,7 @@ export function crearVoz({ onEscuchando = () => {}, onTexto = () => {}, onError 
       globalThis.speechSynthesis.speak(u);
       return true;
     } catch {
+      fin();
       return false;
     }
   }

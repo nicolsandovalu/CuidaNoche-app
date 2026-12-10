@@ -3,21 +3,28 @@ import * as hist from './historial.js';
 import { haceCuanto, diaHora } from './formato.js';
 import { crearCliente, diagnosticarSoporte } from './ble.js';
 import { crearSimulador } from './simulador.js';
-import { interpretar, RESPUESTA_FALLO, AYUDA_COMANDOS } from './interprete.js';
+import { interpretar, respuestaDe, limpiarNombre, AYUDA_COMANDOS } from './interprete.js';
 import { crearVoz, soporteVoz, CONFIANZA_MIN, mensajeErrorVoz, cargarVozElegida, guardarVozElegida } from './voz.js';
+import {
+  cargarNombre, guardarNombre, cargarSaludo, guardarSaludo, crearEscuchaPorNombre,
+} from './asistente.js';
+import {
+  describirOrden, errorDeDispositivo, mensajeFalloOrden, fraseLuz, mensajeSoporte,
+  MSG_SIN_LAMPARA, MSG_CONEXION_PERDIDA,
+} from './textos.js';
 import {
   ESPERA_MIN, ESPERA_MAX, ordenModo, ordenHora, ordenHoraTexto, ordenEspera, ordenHorario, traducirError,
 } from './ordenes.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX_EVENTOS = 100;
-const VERSION = 'v9.1';
+const VERSION = 'v11';
 const MAX_ORDENES = 10;
 
 const CONEXION = {
-  conectado: { icono: '🟢', texto: 'Conectado' },
-  conectando: { icono: '🟡', texto: 'Conectando…' },
-  desconectado: { icono: '🔴', texto: 'Desconectado' },
+  conectado: { icono: '🟢', texto: 'Conectado a la lámpara' },
+  conectando: { icono: '🟡', texto: 'Conectando con la lámpara…' },
+  desconectado: { icono: '🔴', texto: 'Sin conexión con la lámpara' },
 };
 
 let conexion = 'desconectado';
@@ -31,6 +38,9 @@ let espDraft = 2;         // valor del control de espera (borrador)
 let espSucio = false;     // el usuario tocó la espera: no sobrescribir con el ESTADO
 let horSucio = false;     // ídem para el horario
 let simulador = null;
+let nombre = cargarNombre();          // nombre del asistente (por defecto "Luna")
+let desconexionPedida = false;        // la persona pidió desconectar: no es un error
+let saludarAlConectar = false;        // la persona tocó Conectar: saludar (si lo activó) al quedar conectado
 const soporte = diagnosticarSoporte();
 
 function hora() {
@@ -59,6 +69,7 @@ function renderConexion() {
   $('btn-conectar').textContent = conexion === 'conectado' ? 'Desconectar' : 'Conectar';
   $('btn-conectar').disabled = conexion === 'conectando' || (!demo && !soporte.ok);
   $('btn-reconectar').hidden = !(conexion === 'desconectado' && cliente.hayDispositivo());
+  $('ayuda-botones').hidden = conexion === 'conectado';
 }
 
 // Cada paso de dibujo es independiente: si uno falla se informa y los demás siguen.
@@ -67,6 +78,7 @@ function seguro(nombre, fn) {
 }
 
 const si = (v, a, b, c = '—') => (v === null ? c : v ? a : b);
+const segundos = (n) => `${n} ${n === 1 ? 'segundo' : 'segundos'}`;
 
 function renderTarjeta() {
   const hay = estado !== null;
@@ -83,14 +95,18 @@ function renderTarjeta() {
   $('c-hora').textContent = e.horaSincronizada === null ? '—'
     : e.horaSincronizada ? `🕒 ${e.hora}` : '🕒 sin sincronizar';
   $('c-franja').textContent = e.horario?.activo ? `📅 ${e.horario.inicio}–${e.horario.fin}` : '📅 sin franja';
-  $('c-espera').textContent = e.espera === null ? '—' : `⏳ ${e.espera} s`;
+  $('c-espera').textContent = e.espera === null ? '—' : `⏳ ${segundos(e.espera)}`;
+}
+
+function renderLuz() {
+  $('luz-frase').textContent = fraseLuz(estado, conexion === 'conectado');
 }
 
 function renderObsoleto() {
   const el = $('obsoleto');
   const mostrar = estado !== null && conexion !== 'conectado' && ultimoDato !== null;
   el.hidden = !mostrar;
-  if (mostrar) el.textContent = `⚠️ Sin conexión · último dato hace ${haceCuanto(Date.now() - ultimoDato)}`;
+  if (mostrar) el.textContent = `⚠️ Sin conexión con la lámpara. Este dato es de hace ${haceCuanto(Date.now() - ultimoDato)}.`;
 }
 
 function renderHistorial() {
@@ -136,14 +152,14 @@ function renderModo() {
   for (const b of document.querySelectorAll('.modo')) {
     const activo = estado !== null && estado.modo === b.dataset.modo;
     b.setAttribute('aria-pressed', String(activo));
-    b.querySelector('.marca').textContent = activo ? '✔ Activo' : '';
+    b.querySelector('.marca').textContent = activo ? '✔ Elegido' : '';
   }
 }
 
 function renderEspera() {
   if (estado?.espera != null && !espSucio) espDraft = estado.espera;
-  $('esp-valor').textContent = `${espDraft} s`;
-  $('esp-actual').textContent = estado?.espera == null ? '—' : `${estado.espera} s`;
+  $('esp-valor').textContent = segundos(espDraft);
+  $('esp-actual').textContent = estado?.espera == null ? '—' : segundos(estado.espera);
 }
 
 function renderHorarioTexto() {
@@ -151,9 +167,9 @@ function renderHorarioTexto() {
   const ini = $('hor-ini').value || '—';
   const fin = $('hor-fin').value || '—';
   let t = on
-    ? `La luz se mantiene apagada entre ${ini} y ${fin} aunque esté oscuro (solo en modo AUTO).`
-    : 'Apagado programado desactivado: la luz solo depende del sensor.';
-  if (on && estado?.horaSincronizada === false) t += ' Ojo: el dispositivo no tiene la hora sincronizada, así que el horario se ignora.';
+    ? `La luz se mantiene apagada entre las ${ini} y las ${fin}, aunque esté oscuro (solo en modo automático).`
+    : 'El apagado programado está desactivado: la luz solo depende del sensor.';
+  if (on && estado?.horaSincronizada === false) t += ' Atención: la lámpara no tiene la hora puesta, así que el horario no funciona. Toque «Poner la lámpara en hora» en Datos técnicos.';
   $('hor-texto').textContent = t;
 }
 
@@ -171,6 +187,7 @@ function renderDemo() {
   $('panel-demo').hidden = !demo;
   $('demo-sw').checked = demo;
   $('soporte').hidden = demo || soporte.ok;
+  $('franja-demo').hidden = !demo;
   if (demo && simulador) {
     $('demo-sensor').textContent = simulador.sensorTapado() ? '👀 Simular sensor destapado' : '🙈 Simular sensor tapado';
   }
@@ -184,6 +201,7 @@ function renderTodo() {
   seguro('horario', renderHorario);
   seguro('demo', renderDemo);
   seguro('tarjeta', renderTarjeta);
+  seguro('luz', renderLuz);
   seguro('último dato', renderObsoleto);
   seguro('última conexión', renderUltimaConexion);
   seguro('historial', renderHistorial);
@@ -199,6 +217,7 @@ function crearCallbacks(origen) {
       seguro('estado', () => { $('estado-crudo').textContent = texto === '' ? '(vacío)' : texto; });
       seguro('estado', () => { estado = parsearEstado(texto); ultimoDato = Date.now(); });
       seguro('tarjeta', renderTarjeta);
+      seguro('luz', renderLuz);
       seguro('último dato', renderObsoleto);
       seguro('modo', renderModo);
       seguro('espera', () => { renderEspera(); renderControles(); });
@@ -226,7 +245,17 @@ function crearCallbacks(origen) {
       }
       renderTodo();
       // Al conectar y al reconectar, el dispositivo recibe la hora del celular.
-      if (nuevo === 'conectado' && antes !== 'conectado') enviar(ordenHora(new Date()), { auto: true });
+      if (nuevo === 'conectado' && antes !== 'conectado') {
+        enviar(ordenHora(new Date()), { auto: true });
+        if (saludarAlConectar && cargarSaludo()) saludarConexion();
+        saludarAlConectar = false;
+      }
+      if (nuevo === 'desconectado') {
+        if (!desconexionPedida && antes === 'conectando') avisar(false, MSG_SIN_LAMPARA);
+        else if (!desconexionPedida && antes === 'conectado') avisar(false, MSG_CONEXION_PERDIDA);
+        desconexionPedida = false;
+        saludarAlConectar = false;
+      }
     },
     onLog: (texto) => { if (activo()) registrar('LOG', texto); },
     onAviso: (texto) => { if (activo()) avisar(false, texto); },
@@ -244,7 +273,7 @@ function avisar(ok, texto) {
   el.textContent = `${ok ? '✔' : '✖'} ${texto}`;
   el.hidden = false;
   clearTimeout(temporizadorAviso);
-  temporizadorAviso = setTimeout(() => { el.hidden = true; }, 4000);
+  temporizadorAviso = setTimeout(() => { el.hidden = true; }, ok ? 4000 : 8000); // los errores se quedan más tiempo
 }
 
 function anotarOrden(orden, ok, detalle) {
@@ -256,10 +285,10 @@ function anotarOrden(orden, ok, detalle) {
   h.className = 'hora';
   h.textContent = hora();
   const o = document.createElement('span');
-  o.textContent = orden;
+  o.textContent = describirOrden(orden) ?? 'Orden enviada';
   const r = document.createElement('span');
   r.className = 'res';
-  r.textContent = ok ? '✔ OK' : `✖ ERR: ${detalle}`;
+  r.textContent = ok ? '✔ Hecho' : `✖ ${detalle}`;
   li.append(h, o, r);
   lista.prepend(li);
   while (lista.children.length > MAX_ORDENES) lista.lastChild.remove();
@@ -267,7 +296,10 @@ function anotarOrden(orden, ok, detalle) {
 
 /** Envía una orden y espera OK/ERR. Devuelve true si el dispositivo la aceptó. */
 async function enviar(orden, { auto = false } = {}) {
-  if (conexion !== 'conectado') return false;
+  if (conexion !== 'conectado') {
+    if (!auto) avisar(false, 'Todavía no hay conexión con la lámpara. Toque Conectar.');
+    return false;
+  }
   if (pendientes > 0 && !auto) return false; // evita doble envío mientras se espera
   const c = cliente;
   pendientes++;
@@ -277,24 +309,26 @@ async function enviar(orden, { auto = false } = {}) {
   try {
     const r = await c.enviarOrden(orden);
     ok = r.ok;
-    detalle = ok ? '' : traducirError(r.detalle);
+    detalle = ok ? '' : errorDeDispositivo(r.detalle);
+    if (!ok) registrar('ERR', `${orden} → ${traducirError(r.detalle)}`);
   } catch (e) {
-    detalle = e?.message ?? 'no se pudo enviar';
+    detalle = mensajeFalloOrden(e);
+    registrar('ERR', `${orden} → ${e?.message ?? e}`);
   }
   pendientes--;
   seguro('órdenes', () => anotarOrden(orden, ok, detalle));
-  avisar(ok, ok ? `${orden} aplicada` : `${orden}: ${detalle}`);
+  if (!ok || !auto) avisar(ok, ok ? (describirOrden(orden) ?? 'Listo') : detalle);
   renderControles();
   return ok;
 }
 
 $('btn-conectar').addEventListener('click', () => {
-  if (conexion === 'conectado') cliente.desconectar();
-  else cliente.conectar();
+  if (conexion === 'conectado') { desconexionPedida = true; cliente.desconectar(); }
+  else { saludarAlConectar = true; cliente.conectar(); }
 });
-$('btn-reconectar').addEventListener('click', () => cliente.reconectar());
+$('btn-reconectar').addEventListener('click', () => { saludarAlConectar = true; cliente.reconectar(); });
 
-if (!soporte.ok) $('soporte').textContent = soporte.motivo;
+if (!soporte.ok) $('soporte').textContent = mensajeSoporte(soporte.motivo);
 $('version').textContent = VERSION;
 renderTodo();
 setInterval(() => seguro('último dato', renderObsoleto), 1000);
@@ -338,6 +372,7 @@ $('hor-guardar').addEventListener('click', async () => {
 // --- Modo demo ---
 function cambiarDemo(activar) {
   if (activar === demo) return;
+  desconexionPedida = true;
   cliente.desconectar();           // cierra el cliente actual (BLE real o simulador)
   demo = activar;
   if (demo) simulador ??= crearSimulador(crearCallbacks('demo'));
@@ -358,22 +393,24 @@ $('demo-sensor').addEventListener('click', () => {
 });
 $('demo-fijar').addEventListener('click', () => {
   const orden = ordenHoraTexto($('demo-hora').value);
-  if (!orden) { avisar(false, 'Hora simulada inválida'); return; }
+  if (!orden) { avisar(false, 'La hora simulada no es válida. Elija una hora completa.'); return; }
   enviar(orden);
 });
 
 $('btn-borrar').addEventListener('click', () => {
-  if (!confirm('¿Borrar todo el historial?')) return;
+  if (!confirm('¿Quiere borrar todo el historial?')) return;
   historial = [];
   hist.borrar();
   seguro('historial', renderHistorial);
 });
 
-// --- Control por voz ---
-// Un solo enunciado por pulsación. La orden sale de una lista cerrada (interprete.js) y se
-// confirma en voz alta solo cuando el dispositivo (o el simulador) responde OK.
+// --- Asistente con nombre y control por voz ---
+// La orden sale SIEMPRE de una lista cerrada (interprete.js) y solo se confirma en voz alta
+// DESPUÉS del OK del dispositivo. Ante negación, ambigüedad o poca confianza se pide repetir.
 let vozOcupada = false;
+let ultimaRespuesta = null;
 const sv = soporteVoz();
+const motivosPausa = new Set(); // por qué está en pausa la escucha por nombre: 'boton', 'proceso', 'hablando'
 
 function mostrarVoz(id, texto) {
   const el = $(id);
@@ -381,36 +418,58 @@ function mostrarVoz(id, texto) {
   el.textContent = texto ?? '';
 }
 
-function responderVoz(texto, hablado = texto) {
-  mostrarVoz('voz-respuesta', texto);   // SIEMPRE en texto, aunque no haya síntesis de voz
-  voz.hablar(hablado);
+function pausaPor(motivo) {
+  motivosPausa.add(motivo);
+  escucha.pausar();
+}
+function reanudarPor(motivo) {
+  motivosPausa.delete(motivo);
+  if (motivosPausa.size === 0) escucha.reanudar();
+}
+
+/** Muestra la respuesta en texto (siempre) y la dice en voz alta; mientras habla, no se escucha a sí misma. */
+function responderVoz(texto) {
+  ultimaRespuesta = texto;
+  mostrarVoz('voz-respuesta', texto);
+  pausaPor('hablando');
+  voz.hablar(texto, { alTerminar: () => reanudarPor('hablando') });
+}
+
+const decir = (clave) => responderVoz(respuestaDe(clave, { nombre, anterior: ultimaRespuesta }));
+
+function saludarConexion() {
+  decir('SALUDO_CONEXION');
 }
 
 function renderMic(escuchando) {
   const b = $('btn-mic');
   b.setAttribute('aria-pressed', String(escuchando));
-  $('mic-texto').textContent = escuchando ? 'Escuchando… (toca para cancelar)' : vozOcupada ? 'Procesando…' : 'Hablar';
+  $('mic-texto').textContent = escuchando ? 'Escuchando… toque para cancelar' : vozOcupada ? 'Un momento…' : 'HABLAR';
   b.disabled = !sv.reconocimiento || (vozOcupada && !escuchando);
 }
 
-async function alOirTexto(texto, confianza) {
+/**
+ * Una frase reconocida. `continuo` = viene de la escucha por nombre (solo actúa si empieza con el nombre).
+ */
+async function alOirTexto(texto, confianza, { continuo = false } = {}) {
+  const r = interpretar(texto, estado, { nombre, exigirNombre: continuo, anterior: ultimaRespuesta });
+  if (r.intencion === 'SIN_NOMBRE') return;          // conversación ajena: se ignora en silencio
+  if (vozOcupada) return;                            // ya estoy atendiendo otra orden
   mostrarVoz('voz-entendido', texto ? `Entendí: «${texto}»` : '');
-  if (confianza !== null && confianza < CONFIANZA_MIN) {
-    responderVoz('No te entendí bien. ¿Puedes repetirlo?');
-    return;
-  }
-  const r = interpretar(texto, estado);
+  if (r.orden && confianza !== null && confianza < CONFIANZA_MIN) { decir('REPETIR'); return; }
   if (!r.orden) { responderVoz(r.respuesta); return; }
+  if (conexion !== 'conectado') { decir('SIN_CONEXION'); return; }
   vozOcupada = true;
+  pausaPor('proceso');
   renderMic(false);
   try {
-    const sinConexion = conexion !== 'conectado';
     const ok = await enviar(r.orden);
-    if (ok) responderVoz(r.respuesta);
-    else responderVoz(sinConexion ? `${RESPUESTA_FALLO} Conecta el dispositivo o activa el modo demo.` : RESPUESTA_FALLO, RESPUESTA_FALLO);
+    if (ok) responderVoz(r.respuesta);              // confirma DESPUÉS del OK del dispositivo
+    else decir(conexion === 'conectado' ? 'FALLO' : 'SIN_CONEXION');
   } finally {
     vozOcupada = false;
     renderMic(false);
+    reanudarPor('proceso');
   }
 }
 
@@ -418,10 +477,65 @@ const voz = crearVoz({
   onEscuchando: (v) => { if (v) { mostrarVoz('voz-error'); mostrarVoz('voz-respuesta'); mostrarVoz('voz-entendido'); } renderMic(v); },
   onTexto: (t, c) => { alOirTexto(t, c).catch((e) => registrar('ERR', `Voz: ${e?.message ?? e}`)); },
   onError: (_codigo, mensaje) => mostrarVoz('voz-error', mensaje),
-  onFin: () => renderMic(false),
+  onFin: () => { renderMic(false); reanudarPor('boton'); },
 });
 
-// Selector de voz: la lista puede cargar tarde (voiceschanged).
+// --- Escucha por nombre (opcional, apagada por defecto) ---
+const ETIQUETAS_ESCUCHA = {
+  escuchando: () => `Escuchando · diga «${nombre}» y luego su orden`,
+  reiniciando: () => 'Escuchando · reiniciando el micrófono…',
+  pausada: () => 'Escucha en pausa un momento…',
+};
+function renderEscucha(e) {
+  const banner = $('escucha-banner');
+  banner.hidden = e === 'apagada';
+  banner.classList.toggle('pausada', e === 'pausada');
+  $('escucha-texto').textContent = ETIQUETAS_ESCUCHA[e]?.() ?? '';
+  $('escucha-sw').checked = e !== 'apagada';
+}
+
+const escucha = crearEscuchaPorNombre({
+  onTexto: (t, c) => { alOirTexto(t, c, { continuo: true }).catch((e) => registrar('ERR', `Voz: ${e?.message ?? e}`)); },
+  onEstado: (e) => seguro('escucha', () => renderEscucha(e)),
+  onError: (codigo) => {
+    const m = mensajeErrorVoz(codigo);
+    mostrarVoz('escucha-error', m);
+    if (m) avisar(false, m);
+  },
+});
+
+$('escucha-sw').addEventListener('change', (e) => {
+  mostrarVoz('escucha-error');
+  if (e.target.checked) {
+    if (!escucha.iniciar()) e.target.checked = false;
+  } else {
+    escucha.detener();
+  }
+});
+$('escucha-parar').addEventListener('click', () => escucha.detener());
+if (!sv.reconocimiento || !sv.seguro) {
+  $('escucha-sw').disabled = true;
+  mostrarVoz('escucha-error', mensajeErrorVoz(sv.reconocimiento ? 'insecure' : 'no-soportado'));
+}
+
+// --- Nombre del asistente y saludo ---
+function renderNombre() {
+  for (const el of document.querySelectorAll('.nombre-ej')) el.textContent = nombre;
+  $('voz-pista').textContent = `Toque HABLAR y diga, por ejemplo: «Enciende la luz». Decir «${nombre}» antes es opcional.`;
+}
+$('asistente-nombre').value = nombre;
+$('asistente-nombre').addEventListener('input', (e) => {
+  for (const el of document.querySelectorAll('.nombre-ej')) el.textContent = limpiarNombre(e.target.value);
+});
+$('asistente-nombre').addEventListener('change', (e) => {
+  nombre = guardarNombre(e.target.value);
+  e.target.value = nombre;
+  renderNombre();
+});
+$('saludo-sw').checked = cargarSaludo();
+$('saludo-sw').addEventListener('change', (e) => guardarSaludo(e.target.checked));
+
+// --- Selector de voz: la lista puede cargar tarde (voiceschanged) ---
 function renderSelectorVoz() {
   const sel = $('voz-select');
   const voces = voz.listarVoces();
@@ -433,9 +547,9 @@ function renderSelectorVoz() {
     sel.append(o);
   });
   const { voz: usada, preferida, manual } = voz.vozActual();
-  $('voz-usada').textContent = !sv.sintesis ? 'Este navegador no puede hablar: verás las respuestas solo en texto.'
-    : !usada ? 'No hay voces en español en este dispositivo; se usará la voz por defecto.'
-      : `En uso: ${usada.name} (${usada.lang})${manual ? ' · elegida por ti' : preferida ? '' : ' · voz de respaldo con tono ajustado'}`;
+  $('voz-usada').textContent = !sv.sintesis ? 'Este navegador no puede hablar: verá las respuestas solo escritas.'
+    : !usada ? 'No hay voces en español en este celular; se usará la voz que trae por defecto.'
+      : `Voz en uso: ${usada.name} (${usada.lang})${manual ? ' · elegida por usted' : preferida ? '' : ' · voz de respaldo con tono ajustado'}`;
   $('voz-select').disabled = !sv.sintesis;
   $('btn-probar-voz').disabled = !sv.sintesis;
 }
@@ -443,19 +557,17 @@ $('voz-select').addEventListener('change', (e) => {
   const vz = e.target.value === '' ? null : voz.listarVoces()[Number(e.target.value)];
   guardarVozElegida(vz ?? null);
   renderSelectorVoz();
-  voz.hablar('Hola, esta es mi voz.');
+  decir('PRUEBA_VOZ');
 });
-$('btn-probar-voz').addEventListener('click', () => {
-  const frase = 'Hola, soy CuidaNoche. Listo, luz encendida.';
-  mostrarVoz('voz-respuesta', frase);
-  voz.hablar(frase);
-});
+$('btn-probar-voz').addEventListener('click', () => decir('PRUEBA_VOZ'));
 voz.alCambiarVoces(renderSelectorVoz);
 renderSelectorVoz();
 
 $('btn-mic').addEventListener('click', () => {
-  if (voz.estaEscuchando()) voz.cancelar();
-  else if (!vozOcupada) voz.escuchar();
+  if (voz.estaEscuchando()) { voz.cancelar(); return; }
+  if (vozOcupada) return;
+  pausaPor('boton'); // un solo micrófono a la vez: la escucha por nombre espera
+  voz.escuchar();
 });
 
 (function iniciarVoz() {
@@ -471,6 +583,7 @@ $('btn-mic').addEventListener('click', () => {
   }
   if (!sv.reconocimiento) mostrarVoz('voz-error', mensajeErrorVoz('no-soportado'));
   else if (!sv.seguro) mostrarVoz('voz-error', mensajeErrorVoz('insecure'));
+  renderNombre();
   renderMic(false);
 })();
 

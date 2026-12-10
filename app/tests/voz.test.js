@@ -14,7 +14,9 @@ test('mensajes de error amigables', () => {
   assert.match(mensajeErrorVoz('no-speech'), /No escuché/);
   assert.match(mensajeErrorVoz('network'), /internet/i);
   assert.match(mensajeErrorVoz('no-soportado'), /navegador/i);
-  assert.match(mensajeErrorVoz('rarisimo'), /rarisimo/);
+  assert.doesNotMatch(mensajeErrorVoz('rarisimo'), /rarisimo/); // sin códigos técnicos
+  assert.match(mensajeErrorVoz('rarisimo'), /Intente/);
+  assert.match(mensajeErrorVoz('inestable'), /apagué/);
   assert.equal(mensajeErrorVoz('aborted'), null);
 });
 
