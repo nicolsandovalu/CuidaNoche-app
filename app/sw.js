@@ -1,5 +1,5 @@
 // Caché del shell para abrir sin red. Subir VERSION al cambiar cualquier archivo del shell.
-const VERSION = 'cuidanoche-v9';
+const VERSION = 'cuidanoche-v9.1';
 const SHELL = [
   './', './index.html', './estilos.css', './app.js', './ble.js', './protocolo.js', './historial.js',
   './formato.js', './ordenes.js', './simulador.js', './interprete.js', './voz.js',

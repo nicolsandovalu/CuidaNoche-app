@@ -11,7 +11,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const MAX_EVENTOS = 100;
-const VERSION = 'v9';
+const VERSION = 'v9.1';
 const MAX_ORDENES = 10;
 
 const CONEXION = {
